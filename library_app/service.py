@@ -14,6 +14,14 @@ class LibraryError(ValueError):
     pass
 
 
+class NotFoundError(LibraryError):
+    pass
+
+
+class ConflictError(LibraryError):
+    pass
+
+
 def clean(value, limit):
     if not isinstance(value, str) or not value.strip() or len(value.strip()) > limit:
         raise LibraryError(f'Требуется непустая строка длиной до {limit} символов')
