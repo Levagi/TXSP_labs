@@ -1,7 +1,13 @@
 """HTTP-обработчики: принимают DTO и вызывают существующий сервис."""
 from datetime import date
 from typing import Annotated
-from fastapi import APIRouter, Path, Query, Response
+import logging
+import grpc
+from fastapi import APIRouter, Path, Query, Response, Request, HTTPException
+from sqlalchemy import select
+from sqlalchemy.orm import selectinload
+from .models import Book, Loan
+from .proto import recommendations_pb2 as pb2
 from .dependencies import CurrentUser, ServiceDep, SessionDep
 from .schemas import (RegisterIn, LoginIn, UserPatch, UserOut, TokenOut,
                       AuthorIn, AuthorOut, BookIn, BookPatch, BookOut,
@@ -9,6 +15,7 @@ from .schemas import (RegisterIn, LoginIn, UserPatch, UserOut, TokenOut,
 from .security import authenticate, create_token
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 ID = Annotated[int, Path(gt=0)]
 
 
@@ -130,3 +137,69 @@ def get_loan(loan_id: ID, user: CurrentUser, service: ServiceDep):
 @router.patch('/loans/{loan_id}/return', response_model=LoanOut, tags=['Выдачи'])
 def return_book(loan_id: ID, user: CurrentUser, service: ServiceDep):
     return service.return_book(user.id, loan_id)
+
+
+@router.get('/recommendations', tags=['Рекомендации'])
+def recommendations(
+    request: Request,
+    user: CurrentUser,
+    session: SessionDep,
+    limit: Annotated[int, Query(ge=1, le=50)] = 5,
+):
+    """Рекомендует доступные книги на основании истории выдач текущего пользователя."""
+    # История и каталог извлекаются API Service из существующей PostgreSQL-БД.
+    history = list(session.scalars(
+        select(Loan).where(Loan.reader_id == user.id)
+        .options(selectinload(Loan.book).selectinload(Book.authors))
+        .order_by(Loan.issued_at.desc(), Loan.id.desc())
+    ))
+    available_books = list(session.scalars(
+        select(Book)
+        .where(~Book.loans.any(Loan.returned_at.is_(None)))
+        .options(selectinload(Book.authors))
+        .order_by(Book.id)
+    ))
+
+    grpc_request = pb2.RecommendBooksRequest(reader_id=user.id, limit=limit)
+    grpc_request.borrowed_book_ids.extend(loan.book_id for loan in history)
+    # Повторение имени автора отражает число книг этого автора в истории.
+    for loan in history:
+        grpc_request.preferred_author_names.extend(author.full_name for author in loan.book.authors)
+    for book in available_books:
+        grpc_request.candidates.add(
+            book_id=book.id,
+            title=book.title,
+            author_names=[author.full_name for author in book.authors],
+            publication_year=book.publication_year or 0,
+        )
+
+    logger.info("Отправка gRPC-запроса рекомендаций: reader_id=%s", user.id)
+    try:
+        grpc_response = request.app.state.recommendation_stub.RecommendBooks(
+            grpc_request, timeout=3.0
+        )
+    except grpc.RpcError as exc:
+        logger.exception("Ошибка вызова gRPC RecommendationService")
+        if exc.code() == grpc.StatusCode.DEADLINE_EXCEEDED:
+            raise HTTPException(status_code=504, detail='Истекло время ожидания gRPC-сервиса')
+        if exc.code() == grpc.StatusCode.UNAVAILABLE:
+            raise HTTPException(status_code=503, detail='Сервис рекомендаций временно недоступен')
+        raise HTTPException(status_code=502, detail='Ошибка при обращении к сервису рекомендаций')
+
+    logger.info("Получен ответ gRPC: reader_id=%s, recommendations=%s",
+                user.id, len(grpc_response.recommendations))
+    return {
+        'reader_id': grpc_response.reader_id,
+        'message': grpc_response.message,
+        'recommendations': [
+            {
+                'book_id': item.book_id,
+                'title': item.title,
+                'author_names': list(item.author_names),
+                'publication_year': item.publication_year or None,
+                'score': item.score,
+                'reason': item.reason,
+            }
+            for item in grpc_response.recommendations
+        ],
+    }

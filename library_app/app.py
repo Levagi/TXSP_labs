@@ -7,6 +7,7 @@ from .db import make_engine, make_session_factory
 from .security import jwt_secret
 from .api import router
 from .service import LibraryError, NotFoundError, ConflictError
+from .grpc_client import create_recommendation_channel, create_recommendation_stub
 
 
 @asynccontextmanager
@@ -14,13 +15,18 @@ async def lifespan(app):
     jwt_secret()  # Проверяем конфигурацию сразу при запуске.
     engine = make_engine()
     app.state.session_factory = make_session_factory(engine)
+    # Канал создаётся один раз на время жизни API Service.
+    grpc_channel = create_recommendation_channel()
+    app.state.grpc_channel = grpc_channel
+    app.state.recommendation_stub = create_recommendation_stub(grpc_channel)
     try:
         yield
     finally:
+        grpc_channel.close()
         engine.dispose()
 
 
-app = FastAPI(title='Библиотека — ЛР №2', version='2.0', lifespan=lifespan)
+app = FastAPI(title='Библиотека — ЛР №2–3', version='3.0', lifespan=lifespan)
 app.include_router(router)
 
 
