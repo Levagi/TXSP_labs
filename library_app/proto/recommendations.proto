@@ -27,12 +27,7 @@ message BookRecommendation {
   string reason = 6;
 }
 
-message RecommendBooksResponse {
-  int64 reader_id = 1;
-  repeated BookRecommendation recommendations = 2;
-  string message = 3;
-}
 
 service RecommendationService {
-  rpc RecommendBooks(RecommendBooksRequest) returns (RecommendBooksResponse);
+  rpc RecommendBooks(RecommendBooksRequest) returns (stream BookRecommendation);
 }

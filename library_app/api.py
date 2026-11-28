@@ -4,9 +4,6 @@ from typing import Annotated
 import logging
 import grpc
 from fastapi import APIRouter, Path, Query, Response, Request, HTTPException
-from sqlalchemy import select
-from sqlalchemy.orm import selectinload
-from .models import Book, Loan
 from .proto import recommendations_pb2 as pb2
 from .dependencies import CurrentUser, ServiceDep, SessionDep
 from .schemas import (RegisterIn, LoginIn, UserPatch, UserOut, TokenOut,
@@ -143,23 +140,12 @@ def return_book(loan_id: ID, user: CurrentUser, service: ServiceDep):
 def recommendations(
     request: Request,
     user: CurrentUser,
-    session: SessionDep,
+    session: ServiceDep,
     limit: Annotated[int, Query(ge=1, le=50)] = 5,
 ):
     """Рекомендует доступные книги на основании истории выдач текущего пользователя."""
     # История и каталог извлекаются API Service из существующей PostgreSQL-БД.
-    history = list(session.scalars(
-        select(Loan).where(Loan.reader_id == user.id)
-        .options(selectinload(Loan.book).selectinload(Book.authors))
-        .order_by(Loan.issued_at.desc(), Loan.id.desc())
-    ))
-    available_books = list(session.scalars(
-        select(Book)
-        .where(~Book.loans.any(Loan.returned_at.is_(None)))
-        .options(selectinload(Book.authors))
-        .order_by(Book.id)
-    ))
-
+    history, available_books = (session.get_recommendation_data(user.id))
     grpc_request = pb2.RecommendBooksRequest(reader_id=user.id, limit=limit)
     grpc_request.borrowed_book_ids.extend(loan.book_id for loan in history)
     # Повторение имени автора отражает число книг этого автора в истории.
@@ -175,31 +161,38 @@ def recommendations(
 
     logger.info("Отправка gRPC-запроса рекомендаций: reader_id=%s", user.id)
     try:
-        grpc_response = request.app.state.recommendation_stub.RecommendBooks(
-            grpc_request, timeout=3.0
-        )
+        stream = request.app.state.recommendation_stub.RecommendBooks(grpc_request,timeout=3.0)
+
+        recommendations = []
+
+        for item in stream:
+            recommendations.append({
+                "book_id": item.book_id,
+                "title": item.title,
+                "author_names": list(item.author_names),
+                "publication_year": item.publication_year or None,
+                "score": item.score,
+                "reason": item.reason,
+            })
+
     except grpc.RpcError as exc:
         logger.exception("Ошибка вызова gRPC RecommendationService")
-        if exc.code() == grpc.StatusCode.DEADLINE_EXCEEDED:
-            raise HTTPException(status_code=504, detail='Истекло время ожидания gRPC-сервиса')
-        if exc.code() == grpc.StatusCode.UNAVAILABLE:
-            raise HTTPException(status_code=503, detail='Сервис рекомендаций временно недоступен')
-        raise HTTPException(status_code=502, detail='Ошибка при обращении к сервису рекомендаций')
 
-    logger.info("Получен ответ gRPC: reader_id=%s, recommendations=%s",
-                user.id, len(grpc_response.recommendations))
-    return {
-        'reader_id': grpc_response.reader_id,
-        'message': grpc_response.message,
-        'recommendations': [
-            {
-                'book_id': item.book_id,
-                'title': item.title,
-                'author_names': list(item.author_names),
-                'publication_year': item.publication_year or None,
-                'score': item.score,
-                'reason': item.reason,
-            }
-            for item in grpc_response.recommendations
-        ],
-    }
+        if exc.code() == grpc.StatusCode.DEADLINE_EXCEEDED:
+            raise HTTPException(
+                status_code=504,
+                detail="Истекло время ожидания gRPC-сервиса",
+            )
+
+        if exc.code() == grpc.StatusCode.UNAVAILABLE:
+            raise HTTPException(
+                status_code=503,
+                detail="Сервис рекомендаций временно недоступен",
+            )
+
+        raise HTTPException(
+            status_code=502,
+            detail="Ошибка при обращении к сервису рекомендаций",
+        )
+
+    return {"recommendations": recommendations}

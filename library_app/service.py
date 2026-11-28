@@ -3,6 +3,7 @@ from datetime import date, datetime, timezone, timedelta
 from argon2 import PasswordHasher
 from sqlalchemy import select, exists
 from sqlalchemy.orm import Session
+from sqlalchemy.orm import selectinload
 
 from .models import User, Author, Book, Loan, book_authors
 
@@ -228,3 +229,21 @@ class LibraryService:
         loan.returned_at = datetime.now(timezone.utc)
         self.s.flush()
         return loan
+    
+    def get_recommendation_data(self, actor_id):
+        self._get(User, actor_id)
+
+        history = list(self.s.scalars(
+            select(Loan)
+            .where(Loan.reader_id == actor_id)
+            .options(selectinload(Loan.book).selectinload(Book.authors))
+            .order_by(Loan.issued_at.desc(), Loan.id.desc())
+        ))
+
+        available_books = list(self.s.scalars(
+            select(Book).where(~Book.loans.any(Loan.returned_at.is_(None)))
+            .options(selectinload(Book.authors))
+            .order_by(Book.id)
+        ))
+
+        return history, available_books

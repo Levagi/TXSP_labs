@@ -8,7 +8,7 @@ MAX_LIMIT = 50
 def _normalize(name: str) -> str:
     return " ".join(name.casefold().split())
 
-def make_recommendations(request: pb2.RecommendBooksRequest) -> pb2.RecommendBooksResponse:
+def make_recommendations(request: pb2.RecommendBooksRequest) -> list[pb2.BookRecommendation]:
     if request.reader_id <= 0:
         raise ValueError("reader_id должен быть положительным")
     limit = request.limit or DEFAULT_LIMIT
@@ -23,10 +23,8 @@ def make_recommendations(request: pb2.RecommendBooksRequest) -> pb2.RecommendBoo
             weights[key] += 1
             display_names.setdefault(key, " ".join(name.split()))
 
-    response = pb2.RecommendBooksResponse(reader_id=request.reader_id)
     if not weights:
-        response.message = "В истории читателя пока нет выданных книг. Для рекомендаций нужна история чтения."
-        return response
+        return []
 
     borrowed = set(request.borrowed_book_ids)
     total_weight = sum(weights.values())
@@ -43,13 +41,18 @@ def make_recommendations(request: pb2.RecommendBooksRequest) -> pb2.RecommendBoo
         names = sorted((display_names[n] for n in matched), key=str.casefold)
         ranked.append((score, len(matched), book.title.casefold(), book.book_id, book, names))
 
+    recommendations = []
+
     ranked.sort(key=lambda x: (-x[0], -x[1], x[2], x[3]))
     for score, _, _, _, book, names in ranked[:limit]:
-        response.recommendations.add(
-            book_id=book.book_id, title=book.title, author_names=book.author_names,
-            publication_year=book.publication_year, score=round(score, 4),
+            recommendations.append(pb2.BookRecommendation(
+            book_id=book.book_id,
+            title=book.title,
+            author_names=book.author_names,
+            publication_year=book.publication_year,
+            score=round(score, 4),
             reason="Совпадение по авторам: " + ", ".join(names),
         )
-    response.message = ("Рекомендации сформированы по истории выдач читателя." if response.recommendations
-                        else "В доступном каталоге нет непрочитанных книг с авторами из истории выдач читателя.")
-    return response
+    )
+            
+    return recommendations

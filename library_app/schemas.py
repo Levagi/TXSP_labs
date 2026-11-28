@@ -1,4 +1,3 @@
-"""DTO: входные JSON и безопасные ответы. Не являются таблицами БД."""
 from datetime import date, datetime
 from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, StringConstraints, model_validator

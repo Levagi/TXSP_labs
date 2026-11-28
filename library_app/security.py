@@ -1,4 +1,3 @@
-"""JWT-токен идентифицирует пользователя; роль всегда читается из БД."""
 import os
 from datetime import datetime, timedelta, timezone
 import jwt
@@ -9,7 +8,6 @@ from sqlalchemy import select
 from .models import User
 
 hasher = PasswordHasher()
-# Сравнение с фиктивным хешем при неизвестной почте уменьшает разницу времени ответа.
 dummy_hash = hasher.hash('dummy-password-never-used-for-login')
 
 

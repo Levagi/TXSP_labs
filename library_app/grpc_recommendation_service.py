@@ -9,12 +9,13 @@ logger = logging.getLogger(__name__)
 
 class RecommendationService(pb2_grpc.RecommendationServiceServicer):
     def RecommendBooks(self, request, context):
-        logger.info("Получен запрос рекомендаций: reader_id=%s, candidates=%s",
-                    request.reader_id, len(request.candidates))
+        logger.info(
+            "Получен запрос рекомендаций: reader_id=%s, candidates=%s", request.reader_id, len(request.candidates))
+
         try:
-            response = recommendation_logic.make_recommendations(request)
-        except ValueError as exc:
-            context.abort(grpc.StatusCode.INVALID_ARGUMENT, str(exc))
-        logger.info("Сформировано рекомендаций: reader_id=%s, count=%s",
-                    request.reader_id, len(response.recommendations))
-        return response
+            recommendations = (recommendation_logic.make_recommendations(request))
+        except ValueError as exc:context.abort(grpc.StatusCode.INVALID_ARGUMENT, str(exc))
+
+        for recommendation in recommendations:
+            logger.info("Отправка рекомендации: book_id=%s", recommendation.book_id)
+            yield recommendation
