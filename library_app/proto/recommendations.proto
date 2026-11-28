@@ -2,20 +2,13 @@ syntax = "proto3";
 
 package library.recommendations.v1;
 
-// A book that the API Service considers for recommendation.
-message BookCandidate {
-  int64 book_id = 1;
-  string title = 2;
-  repeated string author_names = 3;
-  int32 publication_year = 4; // 0 means that the year is unknown.
-}
 
 message RecommendBooksRequest {
   int64 reader_id = 1;
-  repeated int64 borrowed_book_ids = 2;
-  repeated string preferred_author_names = 3;
-  repeated BookCandidate candidates = 4;
   uint32 limit = 5;
+
+  reserved 2, 3, 4;
+  reserved "borrowed_book_ids", "preferred_author_names", "candidates";
 }
 
 message BookRecommendation {

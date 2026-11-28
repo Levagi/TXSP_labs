@@ -8,51 +8,62 @@ MAX_LIMIT = 50
 def _normalize(name: str) -> str:
     return " ".join(name.casefold().split())
 
-def make_recommendations(request: pb2.RecommendBooksRequest) -> list[pb2.BookRecommendation]:
-    if request.reader_id <= 0:
-        raise ValueError("reader_id должен быть положительным")
-    limit = request.limit or DEFAULT_LIMIT
+def make_recommendations(history, available_books, limit=DEFAULT_LIMIT) -> list[pb2.BookRecommendation]:
     if not 1 <= limit <= MAX_LIMIT:
         raise ValueError(f"limit должен находиться в диапазоне от 1 до {MAX_LIMIT}")
+    
+    weights = Counter()
+    display_names = {}
+    borrowed = set()
 
-    weights: Counter[str] = Counter()
-    display_names: dict[str, str] = {}
-    for name in request.preferred_author_names:
-        key = _normalize(name)
-        if key:
-            weights[key] += 1
-            display_names.setdefault(key, " ".join(name.split()))
+    for loan in history:
+        borrowed.add(loan.book_id)
+
+        for author in loan.book.authors:
+            key = _normalize(author.full_name)
+
+            if key:
+                weights[key] += 1
+                display_names.setdefault(key, " ".join(author.full_name.split()))
 
     if not weights:
         return []
 
-    borrowed = set(request.borrowed_book_ids)
     total_weight = sum(weights.values())
     ranked = []
     seen = set()
-    for book in request.candidates:
-        if book.book_id <= 0 or book.book_id in borrowed or book.book_id in seen:
+
+    for book in available_books:
+        if book.id in borrowed or book.id in seen:
             continue
-        seen.add(book.book_id)
-        matched = {_normalize(n) for n in book.author_names if _normalize(n) in weights}
+
+        seen.add(book.id)
+
+        matched = {_normalize(author.full_name) for author in book.authors if _normalize(author.full_name) in weights}
+
         if not matched:
             continue
-        score = sum(weights[n] for n in matched) / total_weight
-        names = sorted((display_names[n] for n in matched), key=str.casefold)
-        ranked.append((score, len(matched), book.title.casefold(), book.book_id, book, names))
+
+        score = sum(weights[name] for name in matched) / total_weight
+
+        names = sorted((display_names[name] for name in matched), key=str.casefold)
+
+        ranked.append((score, len(matched), book.title.casefold(), book.id, book, names))
+
+    ranked.sort(key=lambda item: (-item[0], -item[1], item[2], item[3]))
 
     recommendations = []
 
-    ranked.sort(key=lambda x: (-x[0], -x[1], x[2], x[3]))
     for score, _, _, _, book, names in ranked[:limit]:
-            recommendations.append(pb2.BookRecommendation(
-            book_id=book.book_id,
-            title=book.title,
-            author_names=book.author_names,
-            publication_year=book.publication_year,
-            score=round(score, 4),
-            reason="Совпадение по авторам: " + ", ".join(names),
+        recommendations.append(
+            pb2.BookRecommendation(
+                book_id=book.id,
+                title=book.title,
+                author_names=[author.full_name for author in book.authors],
+                publication_year=book.publication_year or 0,
+                score=round(score, 4),
+                reason="Совпадение по авторам: " + ", ".join(names),
+            )
         )
-    )
-            
+
     return recommendations

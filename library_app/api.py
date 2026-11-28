@@ -140,28 +140,15 @@ def return_book(loan_id: ID, user: CurrentUser, service: ServiceDep):
 def recommendations(
     request: Request,
     user: CurrentUser,
-    session: ServiceDep,
     limit: Annotated[int, Query(ge=1, le=50)] = 5,
 ):
     """Рекомендует доступные книги на основании истории выдач текущего пользователя."""
-    # История и каталог извлекаются API Service из существующей PostgreSQL-БД.
-    history, available_books = (session.get_recommendation_data(user.id))
     grpc_request = pb2.RecommendBooksRequest(reader_id=user.id, limit=limit)
-    grpc_request.borrowed_book_ids.extend(loan.book_id for loan in history)
-    # Повторение имени автора отражает число книг этого автора в истории.
-    for loan in history:
-        grpc_request.preferred_author_names.extend(author.full_name for author in loan.book.authors)
-    for book in available_books:
-        grpc_request.candidates.add(
-            book_id=book.id,
-            title=book.title,
-            author_names=[author.full_name for author in book.authors],
-            publication_year=book.publication_year or 0,
-        )
 
-    logger.info("Отправка gRPC-запроса рекомендаций: reader_id=%s", user.id)
+    logger.info("Запрос рекомендаций через gRPC: reader_id=%s", user.id)
+
     try:
-        stream = request.app.state.recommendation_stub.RecommendBooks(grpc_request,timeout=3.0)
+        stream = (request.app.state.recommendation_stub.RecommendBooks(grpc_request, timeout=3.0))
 
         recommendations = []
 
@@ -176,23 +163,19 @@ def recommendations(
             })
 
     except grpc.RpcError as exc:
-        logger.exception("Ошибка вызова gRPC RecommendationService")
+        logger.exception("Ошибка вызова gRPC-сервиса")
 
-        if exc.code() == grpc.StatusCode.DEADLINE_EXCEEDED:
-            raise HTTPException(
-                status_code=504,
-                detail="Истекло время ожидания gRPC-сервиса",
-            )
+        errors = {
+            grpc.StatusCode.INVALID_ARGUMENT: (400,"Некорректные параметры рекомендаций"),
+            grpc.StatusCode.NOT_FOUND: (404, "Пользователь не найден"),
+            grpc.StatusCode.UNAVAILABLE: (503, "Сервис рекомендаций временно недоступен"),
+            grpc.StatusCode.DEADLINE_EXCEEDED: (504, "Истекло время ожидания gRPC-сервиса"),
+        }
 
-        if exc.code() == grpc.StatusCode.UNAVAILABLE:
-            raise HTTPException(
-                status_code=503,
-                detail="Сервис рекомендаций временно недоступен",
-            )
+        status_code, detail = errors.get(exc.code(), (502, "Ошибка при обращении к сервису рекомендаций"))
 
-        raise HTTPException(
-            status_code=502,
-            detail="Ошибка при обращении к сервису рекомендаций",
-        )
+        raise HTTPException(status_code=status_code, detail=detail) from exc
 
-    return {"recommendations": recommendations}
+    return {
+        "recommendations": recommendations,
+    }
