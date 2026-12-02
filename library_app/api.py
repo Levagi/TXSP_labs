@@ -1,15 +1,18 @@
 """HTTP-обработчики: принимают DTO и вызывают существующий сервис."""
-from datetime import date
+from datetime import date, datetime, timezone
 from typing import Annotated
 import logging
 import grpc
-from fastapi import APIRouter, Path, Query, Response, Request, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Path, Query, Response, Request, HTTPException
 from .proto import recommendations_pb2 as pb2
 from .dependencies import CurrentUser, ServiceDep, SessionDep
 from .schemas import (RegisterIn, LoginIn, UserPatch, UserOut, TokenOut,
                       AuthorIn, AuthorOut, BookIn, BookPatch, BookOut,
                       LoanIn, LoanOut, AvailabilityOut)
 from .security import authenticate, create_token
+from .event_publisher import publish_event
+from datetime import date, datetime, timezonetime, timezone
+from uuid import uuid4
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -122,8 +125,24 @@ def loans(user: CurrentUser, service: ServiceDep,
 
 
 @router.post('/loans', response_model=LoanOut, status_code=201, tags=['Выдачи'])
-def issue(data: LoanIn, user: CurrentUser, service: ServiceDep):
-    return service.issue_book(user.id, **data.model_dump())
+def issue(data: LoanIn, user: CurrentUser, service: ServiceDep,
+          background_tasks: BackgroundTasks):
+    loan = service.issue_book(user.id, **data.model_dump())
+    event = {
+        "event_id": str(uuid4()),
+        "event_type": "book.issued",
+        "reader_id": loan.reader_id,
+        "loan_id": loan.id,
+        "book_id": loan.book_id,
+        "book_title": loan.book.title,
+        "due_date": loan.due_date.isoformat(),
+        "occurred_at": datetime.now(timezone.utc).isoformat(),
+    }
+    # BackgroundTasks запускается после завершения scope='function' зависимости БД,
+    # следовательно, публикация выполняется после успешного коммита.
+    background_tasks.add_task(publish_event, event)
+    logger.info("Выдача оформлена: loan_id=%s, reader_id=%s", loan.id, loan.reader_id)
+    return loan
 
 
 @router.get('/loans/{loan_id}', response_model=LoanOut, tags=['Выдачи'])
@@ -132,8 +151,21 @@ def get_loan(loan_id: ID, user: CurrentUser, service: ServiceDep):
 
 
 @router.patch('/loans/{loan_id}/return', response_model=LoanOut, tags=['Выдачи'])
-def return_book(loan_id: ID, user: CurrentUser, service: ServiceDep):
-    return service.return_book(user.id, loan_id)
+def return_book(loan_id: ID, user: CurrentUser, service: ServiceDep,
+                background_tasks: BackgroundTasks):
+    loan = service.return_book(user.id, loan_id)
+    event = {
+        "event_id": str(uuid4()),
+        "event_type": "book.returned",
+        "reader_id": loan.reader_id,
+        "loan_id": loan.id,
+        "book_id": loan.book_id,
+        "book_title": loan.book.title,
+        "occurred_at": datetime.now(timezone.utc).isoformat(),
+    }
+    background_tasks.add_task(publish_event, event)
+    logger.info("Возврат оформлен: loan_id=%s, reader_id=%s", loan.id, loan.reader_id)
+    return loan
 
 
 @router.get('/recommendations', tags=['Рекомендации'])
