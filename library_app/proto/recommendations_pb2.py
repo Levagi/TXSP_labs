@@ -24,17 +24,17 @@ _sym_db = _symbol_database.Default()
 
 
 
-DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\'library_app/proto/recommendations.proto\x12\x1alibrary.recommendations.v1\"\x82\x01\n\x15RecommendBooksRequest\x12\x11\n\treader_id\x18\x01 \x01(\x03\x12\r\n\x05limit\x18\x05 \x01(\rJ\x04\x08\x02\x10\x03J\x04\x08\x03\x10\x04J\x04\x08\x04\x10\x05R\x11\x62orrowed_book_idsR\x16preferred_author_namesR\ncandidates\"\x83\x01\n\x12\x42ookRecommendation\x12\x0f\n\x07\x62ook_id\x18\x01 \x01(\x03\x12\r\n\x05title\x18\x02 \x01(\t\x12\x14\n\x0c\x61uthor_names\x18\x03 \x03(\t\x12\x18\n\x10publication_year\x18\x04 \x01(\x05\x12\r\n\x05score\x18\x05 \x01(\x01\x12\x0e\n\x06reason\x18\x06 \x01(\t2\x8e\x01\n\x15RecommendationService\x12u\n\x0eRecommendBooks\x12\x31.library.recommendations.v1.RecommendBooksRequest\x1a..library.recommendations.v1.BookRecommendation0\x01\x62\x06proto3')
+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\'library_app/proto/recommendations.proto\x12\x1alibrary.recommendations.v1\"9\n\x15RecommendBooksRequest\x12\x11\n\treader_id\x18\x01 \x01(\x03\x12\r\n\x05limit\x18\x05 \x01(\r\"\x83\x01\n\x12\x42ookRecommendation\x12\x0f\n\x07\x62ook_id\x18\x01 \x01(\x03\x12\r\n\x05title\x18\x02 \x01(\t\x12\x14\n\x0c\x61uthor_names\x18\x03 \x03(\t\x12\x18\n\x10publication_year\x18\x04 \x01(\x05\x12\r\n\x05score\x18\x05 \x01(\x01\x12\x0e\n\x06reason\x18\x06 \x01(\t2\x8e\x01\n\x15RecommendationService\x12u\n\x0eRecommendBooks\x12\x31.library.recommendations.v1.RecommendBooksRequest\x1a..library.recommendations.v1.BookRecommendation0\x01\x62\x06proto3')
 
 _globals = globals()
 _builder.BuildMessageAndEnumDescriptors(DESCRIPTOR, _globals)
 _builder.BuildTopDescriptorsAndMessages(DESCRIPTOR, 'library_app.proto.recommendations_pb2', _globals)
 if not _descriptor._USE_C_DESCRIPTORS:
   DESCRIPTOR._loaded_options = None
-  _globals['_RECOMMENDBOOKSREQUEST']._serialized_start=72
-  _globals['_RECOMMENDBOOKSREQUEST']._serialized_end=202
-  _globals['_BOOKRECOMMENDATION']._serialized_start=205
-  _globals['_BOOKRECOMMENDATION']._serialized_end=336
-  _globals['_RECOMMENDATIONSERVICE']._serialized_start=339
-  _globals['_RECOMMENDATIONSERVICE']._serialized_end=481
+  _globals['_RECOMMENDBOOKSREQUEST']._serialized_start=71
+  _globals['_RECOMMENDBOOKSREQUEST']._serialized_end=128
+  _globals['_BOOKRECOMMENDATION']._serialized_start=131
+  _globals['_BOOKRECOMMENDATION']._serialized_end=262
+  _globals['_RECOMMENDATIONSERVICE']._serialized_start=265
+  _globals['_RECOMMENDATIONSERVICE']._serialized_end=407
 # @@protoc_insertion_point(module_scope)

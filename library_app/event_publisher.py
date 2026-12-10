@@ -11,7 +11,6 @@ logger = logging.getLogger(__name__)
 
 
 def publish_event(event: dict) -> None:
-    """Публикует событие в durable-очередь; вызывается после коммита БД."""
     load_dotenv(Path(__file__).resolve().parent.parent / ".env")
     connection = None
     try:

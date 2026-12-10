@@ -11,7 +11,6 @@ from .schemas import (RegisterIn, LoginIn, UserPatch, UserOut, TokenOut,
                       LoanIn, LoanOut, AvailabilityOut)
 from .security import authenticate, create_token
 from .event_publisher import publish_event
-from datetime import date, datetime, timezonetime, timezone
 from uuid import uuid4
 
 router = APIRouter()
@@ -118,7 +117,6 @@ def delete_book(book_id: ID, user: CurrentUser, service: ServiceDep):
 @router.get('/loans', response_model=list[LoanOut], tags=['Выдачи'])
 def loans(user: CurrentUser, service: ServiceDep,
           reader_id: Annotated[int | None, Query(gt=0)] = None, active_only: bool = False):
-    # Читатель без фильтра получает свои выдачи, библиотекарь — все.
     if reader_id is None and user.role == 'reader':
         reader_id = user.id
     return service.list_loans(user.id, reader_id, active_only)
@@ -138,8 +136,6 @@ def issue(data: LoanIn, user: CurrentUser, service: ServiceDep,
         "due_date": loan.due_date.isoformat(),
         "occurred_at": datetime.now(timezone.utc).isoformat(),
     }
-    # BackgroundTasks запускается после завершения scope='function' зависимости БД,
-    # следовательно, публикация выполняется после успешного коммита.
     background_tasks.add_task(publish_event, event)
     logger.info("Выдача оформлена: loan_id=%s, reader_id=%s", loan.id, loan.reader_id)
     return loan

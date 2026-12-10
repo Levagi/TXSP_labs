@@ -6,9 +6,6 @@ package library.recommendations.v1;
 message RecommendBooksRequest {
   int64 reader_id = 1;
   uint32 limit = 5;
-
-  reserved 2, 3, 4;
-  reserved "borrowed_book_ids", "preferred_author_names", "candidates";
 }
 
 message BookRecommendation {
