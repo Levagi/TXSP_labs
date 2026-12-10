@@ -1,23 +1,23 @@
-from datetime import datetime, timedelta, timezone
-from library_app.db import make_engine, make_session_factory
-from library_app.service import LibraryService, APP_TZ, hash_password
-from sqlalchemy import select, exists
-from library_app.models import User, Author, Book, Loan, book_authors
+# from datetime import datetime, timedelta, timezone
+# from library_app.db import make_engine, make_session_factory
+# from library_app.service import LibraryService, APP_TZ, hash_password
+# from sqlalchemy import select, exists
+# from library_app.models import User, Author, Book, Loan, book_authors
 
 
-def main():
-    engine = make_engine()
-    SessionFactory = make_session_factory(engine)
+# def main():
+#     engine = make_engine()
+#     SessionFactory = make_session_factory(engine)
 
-    try:
-        with SessionFactory.begin() as session:
+#     try:
+#         with SessionFactory.begin() as session:
 
-    finally:
-        engine.dispose()
+#     finally:
+#         engine.dispose()
 
 
-if __name__ == '__main__':
-    main()
+# if __name__ == '__main__':
+#     main()
 
             #     start = datetime(2024, 1, 1, tzinfo=timezone.utc)
         #     end   = datetime(2024, 7, 1, tzinfo=timezone.utc)

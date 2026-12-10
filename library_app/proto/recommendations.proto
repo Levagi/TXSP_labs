@@ -1,0 +1,23 @@
+syntax = "proto3";
+
+package library.recommendations.v1;
+
+
+message RecommendBooksRequest {
+  int64 reader_id = 1;
+  uint32 limit = 5;
+}
+
+message BookRecommendation {
+  int64 book_id = 1;
+  string title = 2;
+  repeated string author_names = 3;
+  int32 publication_year = 4;
+  double score = 5;
+  string reason = 6;
+}
+
+
+service RecommendationService {
+  rpc RecommendBooks(RecommendBooksRequest) returns (stream BookRecommendation);
+}
