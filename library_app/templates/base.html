@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Читальня · Библиотека</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f7f5ee;color:#183d37;font:16px/1.5 system-ui,sans-serif}
+header{background:#123d36;color:white}
+nav,main{max-width:1120px;margin:auto;padding:20px 5%}
+nav,.row{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+nav a{color:white;text-decoration:none}
+nav a:hover,a:hover{text-decoration:underline}
+.brand,h1,h2{font-family:Georgia,serif;font-weight:normal}
+.brand{font-size:27px;margin-right:auto}
+h1{font-size:clamp(34px,6vw,52px);line-height:1.1;margin:24px 0}
+h2{font-size:25px;line-height:1.2;margin:12px 0}
+a{color:#106055;text-underline-offset:4px}
+small,.muted{color:#566860}
+button,.btn,input,select{font:inherit;border:1px solid #ccd3cb;border-radius:8px;padding:10px 14px;max-width:100%}
+button,.btn{cursor:pointer;background:#176758;color:white;text-decoration:none;border-color:transparent}
+button:hover,.btn:hover{background:#104b41}
+.danger{background:#953c2d}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:18px;margin:24px 0}
+article,.panel{background:#fffefa;border:1px solid #deded1;border-radius:12px;padding:24px;overflow-wrap:anywhere}
+article{border-top:5px solid #c78645}
+article:nth-child(even){border-color:#d6dfd6;border-top-color:#518579}
+.panel{max-width:580px;margin:24px auto}
+.stack{display:grid;gap:16px}
+.stack input:not([type=checkbox]),select{display:block;width:100%;margin-top:5px}
+fieldset{max-height:220px;overflow:auto;border:1px solid #ccd3cb;border-radius:8px}
+fieldset label{display:block;padding:4px}
+.row input:not([type=checkbox]){flex:1;min-width:140px}
+hr{border:0;border-top:1px solid #dadbd1;margin:22px 0}
+summary{cursor:pointer}
+</style>
+<header><nav>
+<a class="brand" href="/ui/">Читальня</a>
+{% if user %}
+<a href="/ui/">Каталог</a><a href="/ui/authors">Авторы</a>
+<a href="/ui/loans">Выдачи</a><a href="/ui/recommendations">Рекомендации</a>
+<form action="/ui/logout" method="post"><button>Выйти</button></form>
+{% endif %}
+</nav></header>
+<main>
+{% if user %}<small>{{ user.full_name }} · {{ 'Библиотекарь' if staff else 'Читатель' }}</small>{% endif %}
+{% block content %}{% endblock %}
+</main>
+</html>

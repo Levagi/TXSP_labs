@@ -3,7 +3,6 @@ name: library-lab5
 x-app: &app
   build: .
   restart: unless-stopped
-  init: true
   networks: [library]
 
 x-db-env: &db-env
