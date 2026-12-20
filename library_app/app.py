@@ -1,3 +1,4 @@
+from .web import router as web_router, APIError, handle_api_error
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -26,8 +27,11 @@ async def lifespan(app):
         engine.dispose()
 
 
-app = FastAPI(title='Библиотека — ЛР №2–3', version='3.0', lifespan=lifespan)
+app = FastAPI(title='Библиотека — ЛР №2–6', version='6.0', lifespan=lifespan)
 app.include_router(router)
+app.include_router(web_router)
+
+app.add_exception_handler(APIError, handle_api_error)
 
 
 @app.exception_handler(NotFoundError)

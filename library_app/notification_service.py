@@ -141,7 +141,6 @@ async def websocket_endpoint(websocket: WebSocket):
 
     await manager.connect(reader_id, websocket)
     try:
-        # Соединение остаётся открытым; клиенту не требуется отправлять сообщения.
         while True:
             await websocket.receive_text()
     except WebSocketDisconnect:

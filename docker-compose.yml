@@ -1,22 +1,122 @@
+name: library-lab5
+
+x-app: &app
+  build: .
+  restart: unless-stopped
+  networks: [library]
+
+x-db-env: &db-env
+  DB_HOST: postgres
+  DB_PORT: "5432"
+  DB_NAME: ${DB_NAME:-library_db}
+  DB_USER: ${DB_USER:-library_app}
+  DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+
 services:
+  postgres:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_NAME:-library_db}
+      POSTGRES_USER: ${DB_USER:-library_app}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:5433:5432"
+    networks: [library]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+
   rabbitmq:
     image: rabbitmq:3-management
-    container_name: library-rabbitmq
-    hostname: library-rabbitmq
+    hostname: rabbitmq
     restart: unless-stopped
-    ports:
-      - "5672:5672"
-      - "15672:15672"
     environment:
-      RABBITMQ_DEFAULT_USER: guest
-      RABBITMQ_DEFAULT_PASS: guest
+      RABBITMQ_DEFAULT_USER: library
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-library_lab5_demo}
+    ports:
+      - "127.0.0.1:5672:5672"
+      - "127.0.0.1:15672:15672"
     volumes:
       - rabbitmq_data:/var/lib/rabbitmq
+    networks: [library]
     healthcheck:
       test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
       interval: 10s
       timeout: 5s
-      retries: 5
+      retries: 12
+      start_period: 20s
+
+  api:
+    <<: *app
+    command: ["api"]
+    environment:
+      <<: *db-env
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET with at least 32 bytes in .env}
+      GRPC_SERVER_ADDRESS: grpc:50051
+      RABBITMQ_URL: amqp://library:${RABBITMQ_PASSWORD:-library_lab5_demo}@rabbitmq:5672/%2F
+      RABBITMQ_QUEUE: notification.events
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      postgres: {condition: service_healthy}
+      rabbitmq: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "python", "-m", "library_app.container_healthcheck", "api"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 15s
+
+  grpc:
+    <<: *app
+    command: ["grpc"]
+    environment:
+      <<: *db-env
+      GRPC_BIND: 0.0.0.0:50051
+      LOG_LEVEL: INFO
+    ports:
+      - "127.0.0.1:50051:50051"
+    depends_on:
+      postgres: {condition: service_healthy}
+      api: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "python", "-m", "library_app.container_healthcheck", "grpc"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+
+  notification:
+    <<: *app
+    command: ["notification"]
+    environment:
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET with at least 32 bytes in .env}
+      RABBITMQ_URL: amqp://library:${RABBITMQ_PASSWORD:-library_lab5_demo}@rabbitmq:5672/%2F
+      RABBITMQ_QUEUE: notification.events
+      NOTIFICATION_HOST: 0.0.0.0
+      NOTIFICATION_PORT: "8001"
+      LOG_LEVEL: INFO
+    ports:
+      - "127.0.0.1:8001:8001"
+    depends_on:
+      rabbitmq: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "python", "-m", "library_app.container_healthcheck", "notification"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+
+networks:
+  library:
+    driver: bridge
 
 volumes:
+  postgres_data:
   rabbitmq_data:
